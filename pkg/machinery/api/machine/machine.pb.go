@@ -10149,7 +10149,9 @@ type GenerateClientConfigurationRequest struct {
 	// Roles in the generated client certificate.
 	Roles []string `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
 	// Client certificate TTL.
-	CrtTtl        *durationpb.Duration `protobuf:"bytes,2,opt,name=crt_ttl,json=crtTtl,proto3" json:"crt_ttl,omitempty"`
+	CrtTtl *durationpb.Duration `protobuf:"bytes,2,opt,name=crt_ttl,json=crtTtl,proto3" json:"crt_ttl,omitempty"`
+	// Optional DER-encoded certificate signing request. If set, no private key is generated.
+	Csr           []byte `protobuf:"bytes,3,opt,name=csr,proto3" json:"csr,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10194,6 +10196,13 @@ func (x *GenerateClientConfigurationRequest) GetRoles() []string {
 func (x *GenerateClientConfigurationRequest) GetCrtTtl() *durationpb.Duration {
 	if x != nil {
 		return x.CrtTtl
+	}
+	return nil
+}
+
+func (x *GenerateClientConfigurationRequest) GetCsr() []byte {
+	if x != nil {
+		return x.Csr
 	}
 	return nil
 }
@@ -12451,10 +12460,11 @@ const file_machine_machine_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12@\n" +
 	"\rcontrol_plane\x18\x02 \x01(\v2\x1b.machine.ControlPlaneConfigR\fcontrolPlane\x12F\n" +
 	"\x0fcluster_network\x18\x03 \x01(\v2\x1d.machine.ClusterNetworkConfigR\x0eclusterNetwork\x12J\n" +
-	"\"allow_scheduling_on_control_planes\x18\x04 \x01(\bR\x1eallowSchedulingOnControlPlanes\"n\n" +
+	"\"allow_scheduling_on_control_planes\x18\x04 \x01(\bR\x1eallowSchedulingOnControlPlanes\"\x80\x01\n" +
 	"\"GenerateClientConfigurationRequest\x12\x14\n" +
 	"\x05roles\x18\x01 \x03(\tR\x05roles\x122\n" +
-	"\acrt_ttl\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06crtTtl\"\xa1\x01\n" +
+	"\acrt_ttl\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06crtTtl\x12\x10\n" +
+	"\x03csr\x18\x03 \x01(\fR\x03csr\"\xa1\x01\n" +
 	"\x1bGenerateClientConfiguration\x12,\n" +
 	"\bmetadata\x18\x01 \x01(\v2\x10.common.MetadataR\bmetadata\x12\x0e\n" +
 	"\x02ca\x18\x02 \x01(\fR\x02ca\x12\x10\n" +

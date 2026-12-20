@@ -3643,6 +3643,7 @@ FileInfo describes a file or directory's information
 | ----- | ---- | ----- | ----------- |
 | roles | [string](#string) | repeated | Roles in the generated client certificate. |
 | crt_ttl | [google.protobuf.Duration](#google.protobuf.Duration) |  | Client certificate TTL. |
+| csr | [bytes](#bytes) |  | Optional DER-encoded certificate signing request. If set, no private key is generated. |
 
 
 

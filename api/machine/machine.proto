@@ -1259,6 +1259,8 @@ message GenerateClientConfigurationRequest {
   repeated string roles = 1;
   // Client certificate TTL.
   google.protobuf.Duration crt_ttl = 2;
+  // Optional DER-encoded certificate signing request. If set, no private key is generated.
+  bytes csr = 3;
 }
 
 message GenerateClientConfiguration {

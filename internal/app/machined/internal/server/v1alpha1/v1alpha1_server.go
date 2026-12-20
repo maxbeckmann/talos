@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	stdx509 "crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ import (
 	"github.com/pkg/xattr"
 	"github.com/prometheus/procfs"
 	"github.com/rs/xid"
+	"github.com/siderolabs/crypto/x509"
 	"github.com/siderolabs/gen/xslices"
 	"github.com/siderolabs/go-kmsg"
 	"github.com/siderolabs/go-pointer"
@@ -2608,7 +2610,24 @@ func (s *Server) GenerateClientConfiguration(ctx context.Context, in *machine.Ge
 		return nil, fmt.Errorf("error creating secrets bundle from config: %w", err)
 	}
 
-	cert, err := secretsBundle.GenerateTalosAPIClientCertificateWithTTL(roles, crtTTL)
+	var cert *x509.PEMEncodedCertificateAndKey
+
+	if len(in.Csr) == 0 {
+		cert, err = secretsBundle.GenerateTalosAPIClientCertificateWithTTL(roles, crtTTL)
+	} else {
+		var csr *stdx509.CertificateRequest
+
+		csr, err = stdx509.ParseCertificateRequest(in.Csr)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid CSR: %v", err)
+		}
+
+		if err = csr.CheckSignature(); err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid CSR signature: %v", err)
+		}
+
+		cert, err = secrets.NewAdminCertificateFromCSR(secretsBundle.Clock.Now(), secretsBundle.Certs.OS, roles, crtTTL, csr)
+	}
 	if err != nil {
 		return nil, err
 	}

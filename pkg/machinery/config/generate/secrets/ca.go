@@ -11,6 +11,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rsa"
 	stdx509 "crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
 	"fmt"
 	"slices"
@@ -131,13 +132,7 @@ func NewAdminCertificateAndKey(currentTime time.Time, ca *x509.PEMEncodedCertifi
 		return nil, errors.New("at least one role is required to generate a Talos API certificate")
 	}
 
-	opts := []x509.Option{
-		x509.Organization(roles.Strings()...),
-		x509.NotAfter(currentTime.Add(ttl)),
-		x509.NotBefore(currentTime.Add(-adminCertificateClockSkew)),
-		x509.KeyUsage(stdx509.KeyUsageDigitalSignature),
-		x509.ExtKeyUsage([]stdx509.ExtKeyUsage{stdx509.ExtKeyUsageClientAuth}),
-	}
+	opts := adminCertificateOptions(currentTime, roles, ttl)
 
 	talosCA, err := x509.NewCertificateAuthorityFromCertificateAndKey(ca)
 	if err != nil {
@@ -150,4 +145,40 @@ func NewAdminCertificateAndKey(currentTime time.Time, ca *x509.PEMEncodedCertifi
 	}
 
 	return x509.NewCertificateAndKeyFromKeyPair(keyPair), nil
+}
+
+// NewAdminCertificateFromCSR signs a Talos API client certificate for an externally held key.
+func NewAdminCertificateFromCSR(currentTime time.Time, ca *x509.PEMEncodedCertificateAndKey, roles role.Set, ttl time.Duration, csr *stdx509.CertificateRequest) (*x509.PEMEncodedCertificateAndKey, error) {
+	if roles.Empty() {
+		return nil, errors.New("at least one role is required to generate a Talos API certificate")
+	}
+
+	talosCA, err := x509.NewCertificateAuthorityFromCertificateAndKey(ca)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only the public key is supplied by the requester. The signed request
+	// bytes remain intact for signature verification by NewCertificateFromCSR.
+	request := *csr
+	request.Subject = pkix.Name{Organization: roles.Strings()}
+	request.DNSNames = nil
+	request.IPAddresses = nil
+
+	cert, err := x509.NewCertificateFromCSR(talosCA.Crt, talosCA.Key, &request, adminCertificateOptions(currentTime, roles, ttl)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return &x509.PEMEncodedCertificateAndKey{Crt: cert.X509CertificatePEM}, nil
+}
+
+func adminCertificateOptions(currentTime time.Time, roles role.Set, ttl time.Duration) []x509.Option {
+	return []x509.Option{
+		x509.Organization(roles.Strings()...),
+		x509.NotAfter(currentTime.Add(ttl)),
+		x509.NotBefore(currentTime.Add(-adminCertificateClockSkew)),
+		x509.KeyUsage(stdx509.KeyUsageDigitalSignature),
+		x509.ExtKeyUsage([]stdx509.ExtKeyUsage{stdx509.ExtKeyUsageClientAuth}),
+	}
 }

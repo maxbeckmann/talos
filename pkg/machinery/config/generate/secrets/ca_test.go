@@ -7,9 +7,13 @@ package secrets_test
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
 	stdx509 "crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
+	"net"
+	"net/url"
 	"testing"
 	"time"
 
@@ -331,4 +335,56 @@ func TestRotationKeyTypeOptions(t *testing.T) {
 			assert.NotEqual(t, currentCA.Crt.Raw, newCA.Crt.Raw)
 		})
 	}
+}
+
+func TestNewAdminCertificateFromCSR(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+
+	ca, err := secrets.NewTalosCA(now, config.TalosVersionCurrent)
+	require.NoError(t, err)
+
+	talosCA := &x509.PEMEncodedCertificateAndKey{Crt: ca.CrtPEM, Key: ca.KeyPEM}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	der, err := stdx509.CreateCertificateRequest(rand.Reader, &stdx509.CertificateRequest{
+		Subject:        pkix.Name{Organization: []string{"os:admin"}, CommonName: "untrusted"},
+		DNSNames:       []string{"untrusted.example"},
+		IPAddresses:    []net.IP{net.ParseIP("127.0.0.1")},
+		EmailAddresses: []string{"untrusted@example.org"},
+		URIs:           []*url.URL{{Scheme: "spiffe", Host: "untrusted"}},
+	}, key)
+	require.NoError(t, err)
+
+	request, err := stdx509.ParseCertificateRequest(der)
+	require.NoError(t, err)
+
+	cert, err := secrets.NewAdminCertificateFromCSR(now, talosCA, role.MakeSet(role.Reader), time.Hour, request)
+	require.NoError(t, err)
+	require.Empty(t, cert.Key)
+
+	parsed, err := cert.GetCert()
+	require.NoError(t, err)
+	require.NoError(t, parsed.CheckSignatureFrom(ca.Crt))
+
+	require.True(t, key.PublicKey.Equal(parsed.PublicKey))
+	require.Equal(t, []string{"os:reader"}, parsed.Subject.Organization)
+	require.Empty(t, parsed.Subject.CommonName)
+	require.Empty(t, parsed.DNSNames)
+	require.Empty(t, parsed.IPAddresses)
+	require.Empty(t, parsed.EmailAddresses)
+	require.Empty(t, parsed.URIs)
+	require.False(t, parsed.IsCA)
+	require.Equal(t, stdx509.KeyUsageDigitalSignature, parsed.KeyUsage)
+	require.Equal(t, []stdx509.ExtKeyUsage{stdx509.ExtKeyUsageClientAuth}, parsed.ExtKeyUsage)
+	require.WithinDuration(t, now.Add(time.Hour), parsed.NotAfter, time.Second)
+	require.WithinDuration(t, now.Add(-time.Minute), parsed.NotBefore, time.Second)
+
+	request.Signature[0] ^= 1
+
+	_, err = secrets.NewAdminCertificateFromCSR(now, talosCA, role.MakeSet(role.Reader), time.Hour, request)
+	require.ErrorContains(t, err, "CSR signature")
 }

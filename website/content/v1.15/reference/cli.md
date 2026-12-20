@@ -750,10 +750,11 @@ talosctl config add <context> [flags]
 ### Options
 
 ```
-      --ca string           the path to the CA certificate
-      --crt string          the path to the certificate
-  -h, --help[=true|false]   help for add
-      --key string          the path to the key
+      --ca string                   the path to the CA certificate
+      --crt string                  the path to the certificate
+  -h, --help[=true|false]           help for add
+      --key string                  the path to the key
+      --pkcs11-token-label string   PKCS#11 token label for the client certificate
 ```
 
 ### Options inherited from parent commands

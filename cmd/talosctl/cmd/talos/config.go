@@ -192,9 +192,10 @@ var configContextCmd = &cobra.Command{
 
 // configAddCmdFlags represents the `config add` command flags.
 var configAddCmdFlags struct {
-	ca  string
-	crt string
-	key string
+	ca               string
+	crt              string
+	key              string
+	pkcs11TokenLabel string
 }
 
 // configAddCmd represents the `config add` command.
@@ -329,13 +330,18 @@ func sortInPlace(slc []string) []string {
 func checkAndSetCrtAndKey(configContext *clientconfig.Context) error {
 	crt := configAddCmdFlags.crt
 	key := configAddCmdFlags.key
+	tokenLabel := configAddCmdFlags.pkcs11TokenLabel
 
-	if crt == "" && key == "" {
+	if crt == "" && key == "" && tokenLabel == "" {
 		return nil
 	}
 
-	if crt == "" || key == "" {
-		return errors.New("if either the 'crt' or 'key' flag is specified, both are required")
+	if crt == "" {
+		return errors.New("the 'crt' flag is required with 'key' or 'pkcs11-token-label'")
+	}
+
+	if (key == "") == (tokenLabel == "") {
+		return errors.New("exactly one of 'key' or 'pkcs11-token-label' must be specified with 'crt'")
 	}
 
 	crtBytes, err := os.ReadFile(crt)
@@ -344,6 +350,12 @@ func checkAndSetCrtAndKey(configContext *clientconfig.Context) error {
 	}
 
 	configContext.Crt = base64.StdEncoding.EncodeToString(crtBytes)
+
+	if tokenLabel != "" {
+		configContext.PKCS11TokenLabel = tokenLabel
+
+		return nil
+	}
 
 	keyBytes, err := os.ReadFile(key)
 	if err != nil {
@@ -664,6 +676,7 @@ func init() {
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.ca, "ca", "", "the path to the CA certificate")
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.crt, "crt", "", "the path to the certificate")
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.key, "key", "", "the path to the key")
+	configAddCmd.Flags().StringVar(&configAddCmdFlags.pkcs11TokenLabel, "pkcs11-token-label", "", "PKCS#11 token label for the client certificate")
 
 	configRemoveCmd.Flags().BoolVarP(
 		&configRemoveCmdFlags.noconfirm, "noconfirm", "y", false,

@@ -144,3 +144,32 @@ func TestConfigMerge(t *testing.T) {
 		})
 	}
 }
+
+func TestPKCS11TokenLabelRoundTrip(t *testing.T) {
+	cfg, err := clientconfig.FromString(`
+context: test
+contexts:
+  test:
+    endpoints: []
+    pkcs11-token-label: "YubiKey PIV #12345678"
+`)
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, "YubiKey PIV #12345678", cfg.Contexts["test"].PKCS11TokenLabel)
+	assert.Empty(t, cfg.Contexts["test"].Key)
+
+	b, err := cfg.Bytes()
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	cfg, err = clientconfig.FromBytes(b)
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, "YubiKey PIV #12345678", cfg.Contexts["test"].PKCS11TokenLabel)
+	assert.Empty(t, cfg.Contexts["test"].Key)
+}

@@ -1,0 +1,37 @@
+name: Client signer and enrollment checks
+on:
+  push:
+    branches: [signer-check]
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 467ecb49112a4e67c282cdea1c555455ed464368
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test client
+        run: |
+          CGO_ENABLED=0 go test ./pkg/machinery/client ./pkg/machinery/client/config ./cmd/talosctl/pkg/talos/global ./cmd/talosctl/pkg/talos/signer
+          CGO_ENABLED=1 go test -tags=pkcs11 ./cmd/talosctl/pkg/talos/signer ./cmd/talosctl/pkg/talos/global ./cmd/talosctl/cmd/talos
+          CGO_ENABLED=1 go build -tags=pkcs11 -o /tmp/talosctl ./cmd/talosctl
+  enrollment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: deb28b13f8e27fb580efc3c42dd5171ffb0f35e9
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test enrollment
+        run: |
+          CGO_ENABLED=0 go test ./pkg/machinery/config/generate/secrets ./pkg/machinery/api/machine
+          CGO_ENABLED=1 go test -tags=pkcs11 ./cmd/talosctl/pkg/talos/signer ./cmd/talosctl/pkg/talos/global ./cmd/talosctl/cmd/talos
+          CGO_ENABLED=0 go test ./internal/app/machined/internal/server/v1alpha1

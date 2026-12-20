@@ -58,6 +58,7 @@ type Context struct {
 	CA               string   `yaml:"ca,omitempty"`
 	Crt              string   `yaml:"crt,omitempty"`
 	Key              string   `yaml:"key,omitempty"`
+	PKCS11TokenLabel string   `yaml:"pkcs11-token-label,omitempty"`
 	Auth             Auth     `yaml:"auth,omitempty"`
 	Cluster          string   `yaml:"cluster,omitempty"`
 	ProxyURL         string   `yaml:"proxy-url,omitempty"`

@@ -12,6 +12,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/signer"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 )
@@ -26,6 +27,7 @@ type ClientFactory struct {
 	mu             sync.Mutex
 	client         *client.Client
 	perNodeClients map[string]*client.Client
+	signer         signer.Signer
 }
 
 // NewClientFactory creates a new ClientFactory.
@@ -88,6 +90,11 @@ func (f *ClientFactory) Close() error {
 		}
 	}
 
+	if f.signer != nil {
+		errs = errors.Join(errs, f.signer.Close())
+		f.signer = nil
+	}
+
 	return errs
 }
 
@@ -115,6 +122,16 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 
 	if f.args.ClientSigner != nil {
 		opts = append(opts, client.WithClientSigner(f.args.ClientSigner))
+	} else {
+		externalSigner, err := f.resolveSigner(cfg)
+		if err != nil {
+			return nil, err
+		}
+
+		if externalSigner != nil {
+			f.signer = externalSigner
+			opts = append(opts, client.WithClientSigner(externalSigner))
+		}
 	}
 
 	if f.args.CmdContext != "" {
@@ -130,7 +147,31 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 		opts = append(opts, client.WithCluster(f.args.Cluster))
 	}
 
-	return client.New(ctx, opts...)
+	c, err := client.New(ctx, opts...)
+	if err != nil && f.signer != nil {
+		err = errors.Join(err, f.signer.Close())
+		f.signer = nil
+	}
+
+	return c, err
+}
+
+func (f *ClientFactory) resolveSigner(cfg *clientconfig.Config) (signer.Signer, error) {
+	contextName := cfg.Context
+	if f.args.CmdContext != "" {
+		contextName = f.args.CmdContext
+	}
+
+	configContext := cfg.Contexts[contextName]
+	if configContext == nil || configContext.PKCS11TokenLabel == "" {
+		return nil, nil
+	}
+
+	if configContext.Crt == "" || configContext.Key != "" {
+		return nil, errors.New("PKCS#11 token label requires a client certificate without a private key")
+	}
+
+	return signer.FromCertificate(configContext.Crt, configContext.PKCS11TokenLabel)
 }
 
 // BuildClient builds a Talos client and for a specific node.

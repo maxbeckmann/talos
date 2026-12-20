@@ -185,3 +185,32 @@ contexts:
 		assert.Equal(t, "", cfg.Contexts["test"].ProxyURL)
 	})
 }
+
+func TestConfigAddExternalKey(t *testing.T) {
+	oldFlags := configAddCmdFlags
+	t.Cleanup(func() { configAddCmdFlags = oldFlags })
+
+	crt := filepath.Join(t.TempDir(), "client.pem")
+	require.NoError(t, os.WriteFile(crt, []byte("certificate"), 0o600))
+
+	configAddCmdFlags.crt = crt
+	configAddCmdFlags.key = ""
+	configAddCmdFlags.pkcs11TokenLabel = "YubiKey PIV #12345678"
+
+	configContext := &clientconfig.Context{}
+	require.NoError(t, checkAndSetCrtAndKey(configContext))
+	assert.Equal(t, "YubiKey PIV #12345678", configContext.PKCS11TokenLabel)
+	assert.NotEmpty(t, configContext.Crt)
+	assert.Empty(t, configContext.Key)
+
+	configAddCmdFlags.key = "client.key"
+	require.Error(t, checkAndSetCrtAndKey(&clientconfig.Context{}))
+
+	configAddCmdFlags.key = ""
+	configAddCmdFlags.crt = ""
+	require.Error(t, checkAndSetCrtAndKey(&clientconfig.Context{}))
+
+	configAddCmdFlags.crt = crt
+	configAddCmdFlags.pkcs11TokenLabel = ""
+	require.Error(t, checkAndSetCrtAndKey(&clientconfig.Context{}))
+}

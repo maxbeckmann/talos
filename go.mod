@@ -95,6 +95,7 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/klauspost/cpuid/v2 v2.4.2
 	github.com/lestrrat-go/helium v0.12.0
+	github.com/letsencrypt/pkcs11key/v4 v4.0.1
 	github.com/linode/go-metadata v0.3.1
 	github.com/marmos91/dittofs v0.36.0
 	github.com/martinlindhe/base36 v1.1.1
@@ -371,6 +372,7 @@ require (
 	github.com/mdlayher/packet v1.2.0 // indirect
 	github.com/mdlayher/socket v0.8.0 // indirect
 	github.com/mgutz/ansi v0.0.0-20200706080929-d51e80ef957d // indirect
+	github.com/miekg/pkcs11 v1.1.2 // indirect
 	github.com/mitchellh/go-homedir v1.1.0 // indirect
 	github.com/mitchellh/go-testing-interface v1.14.1 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect

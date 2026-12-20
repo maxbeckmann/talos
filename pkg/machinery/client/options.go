@@ -5,7 +5,9 @@
 package client
 
 import (
+	"crypto"
 	"crypto/tls"
+	"errors"
 	"fmt"
 
 	"github.com/cosi-project/runtime/pkg/state/protobuf/client"
@@ -26,6 +28,7 @@ type Options struct {
 	config            *clientconfig.Config
 	configContext     *clientconfig.Context
 	tlsConfig         *tls.Config
+	clientSigner      crypto.Signer
 	grpcDialOptions   []grpc.DialOption
 	stateOptions      []client.AdapterOption
 
@@ -102,6 +105,21 @@ func WithStateOptions(opts ...client.AdapterOption) OptionFunc {
 func WithTLSConfig(tlsConfig *tls.Config) OptionFunc {
 	return func(o *Options) error {
 		o.tlsConfig = tlsConfig
+
+		return nil
+	}
+}
+
+// WithClientSigner uses a signer for TLS client authentication instead of the
+// private key in the configuration. The context must contain a certificate
+// matching the signer's public key and no private key.
+func WithClientSigner(signer crypto.Signer) OptionFunc {
+	return func(o *Options) error {
+		if signer == nil {
+			return errors.New("client signer is nil")
+		}
+
+		o.clientSigner = signer
 
 		return nil
 	}

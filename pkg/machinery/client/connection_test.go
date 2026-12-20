@@ -5,12 +5,16 @@
 package client_test
 
 import (
+	"crypto"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
@@ -55,6 +59,10 @@ func TestReduceURLsToAddresses(t *testing.T) {
 	actual := client.ReduceURLsToAddresses(endpoints)
 
 	assert.Equal(t, expected, actual)
+}
+
+type opaqueSigner struct {
+	crypto.Signer
 }
 
 func TestBuildTLSConfig(t *testing.T) {
@@ -128,6 +136,50 @@ func TestBuildTLSConfig(t *testing.T) {
 		assert.Equal(t, tls.RequireAndVerifyClientCert, tlsConfig.ClientAuth)
 
 		assert.Nil(t, tlsConfig.RootCAs)
+	})
+
+	t.Run("Returns tls config with an external signer.", func(t *testing.T) {
+		configContext := clientconfig.Context{
+			CA:  ca,
+			Crt: crt,
+		}
+
+		signer := opaqueSigner{expectedCert.PrivateKey.(crypto.Signer)}
+
+		tlsConfig, err := client.BuildTLSConfigWithSigner(&configContext, signer)
+		require.NoError(t, err)
+
+		assert.True(t, expectedRootCAs.Equal(tlsConfig.RootCAs))
+		require.Len(t, tlsConfig.Certificates, 1)
+		assert.Equal(t, expectedCert.Certificate, tlsConfig.Certificates[0].Certificate)
+		assert.Equal(t, signer, tlsConfig.Certificates[0].PrivateKey)
+
+		message := []byte("test")
+		signature, err := tlsConfig.Certificates[0].PrivateKey.(crypto.Signer).Sign(rand.Reader, message, crypto.Hash(0))
+		require.NoError(t, err)
+		assert.True(t, ed25519.Verify(signer.Public().(ed25519.PublicKey), message, signature))
+
+		c, err := client.New(t.Context(), client.WithConfigContext(&configContext), client.WithEndpoints("127.0.0.1"), client.WithClientSigner(signer))
+		require.NoError(t, err)
+		require.NoError(t, c.Close())
+	})
+
+	t.Run("Rejects an external signer without a certificate.", func(t *testing.T) {
+		_, err := client.BuildTLSConfigWithSigner(&clientconfig.Context{}, opaqueSigner{expectedCert.PrivateKey.(crypto.Signer)})
+		require.ErrorContains(t, err, "no client certificate found")
+	})
+
+	t.Run("Rejects a certificate which does not match the signer.", func(t *testing.T) {
+		_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+
+		_, err = client.BuildTLSConfigWithSigner(&clientconfig.Context{Crt: crt}, opaqueSigner{privateKey})
+		require.ErrorContains(t, err, "client certificate does not match signer")
+	})
+
+	t.Run("Rejects a configured private key with an external signer.", func(t *testing.T) {
+		_, err := client.BuildTLSConfigWithSigner(&clientconfig.Context{Crt: crt, Key: key}, opaqueSigner{expectedCert.PrivateKey.(crypto.Signer)})
+		require.ErrorContains(t, err, "client signer cannot be used with a configured private key")
 	})
 
 	t.Run("Returns tls config with CA and Certificate for config context with CA, Crt and Key.", func(t *testing.T) {

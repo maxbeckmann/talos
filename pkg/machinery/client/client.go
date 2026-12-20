@@ -248,6 +248,10 @@ func New(_ context.Context, opts ...OptionFunc) (c *Client, err error) {
 		}
 	}
 
+	if c.options.clientSigner != nil && (c.options.tlsConfig != nil || c.options.unixSocketPath != "") {
+		return nil, errors.New("client signer cannot be used with an explicit TLS config or Unix socket")
+	}
+
 	if len(c.GetEndpoints()) < 1 {
 		return nil, errors.New("failed to determine endpoints")
 	}

@@ -113,6 +113,10 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 		client.WithSideroV1KeysDir(clientconfig.CustomSideroV1KeysDirPath(f.args.SideroV1KeysDir)),
 	}
 
+	if f.args.ClientSigner != nil {
+		opts = append(opts, client.WithClientSigner(f.args.ClientSigner))
+	}
+
 	if f.args.CmdContext != "" {
 		opts = append(opts, client.WithContextName(f.args.CmdContext))
 	}

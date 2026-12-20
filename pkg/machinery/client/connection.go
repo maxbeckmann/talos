@@ -5,9 +5,11 @@
 package client
 
 import (
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -92,7 +94,7 @@ func (c *Client) getConn(opts ...grpc.DialOption) (*grpcConnectionWrapper, error
 		dialOpts = append(dialOpts, sideroV1Opts...)
 	}
 
-	creds, err := buildCredentials(c.options.configContext, endpoints)
+	creds, err := buildCredentials(c.options.configContext, endpoints, c.options.clientSigner)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +102,7 @@ func (c *Client) getConn(opts ...grpc.DialOption) (*grpcConnectionWrapper, error
 	return c.makeConnection(target, creds, dialOpts)
 }
 
-func buildTLSConfig(configContext *clientconfig.Context) (*tls.Config, error) {
+func buildTLSConfig(configContext *clientconfig.Context, signer crypto.Signer) (*tls.Config, error) {
 	tlsConfig := &tls.Config{}
 
 	caBytes, err := getCA(configContext)
@@ -116,7 +118,7 @@ func buildTLSConfig(configContext *clientconfig.Context) (*tls.Config, error) {
 		}
 	}
 
-	crt, err := CertificateFromConfigContext(configContext)
+	crt, err := certificateFromConfigContext(configContext, signer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to acquire credentials: %w", err)
 	}
@@ -171,13 +173,25 @@ func getCA(context *clientconfig.Context) ([]byte, error) {
 
 // CertificateFromConfigContext constructs the client Credentials from the given configuration Context.
 func CertificateFromConfigContext(context *clientconfig.Context) (*tls.Certificate, error) {
-	if context.Crt == "" && context.Key == "" {
+	return certificateFromConfigContext(context, nil)
+}
+
+func certificateFromConfigContext(context *clientconfig.Context, signer crypto.Signer) (*tls.Certificate, error) {
+	if signer == nil && context.Crt == "" && context.Key == "" {
 		return nil, nil
 	}
 
 	crtBytes, err := base64.StdEncoding.DecodeString(context.Crt)
 	if err != nil {
 		return nil, fmt.Errorf("error decoding certificate: %w", err)
+	}
+
+	if signer != nil {
+		if context.Key != "" {
+			return nil, errors.New("client signer cannot be used with a configured private key")
+		}
+
+		return certificateFromSigner(crtBytes, signer)
 	}
 
 	keyBytes, err := base64.StdEncoding.DecodeString(context.Key)
@@ -191,6 +205,41 @@ func CertificateFromConfigContext(context *clientconfig.Context) (*tls.Certifica
 	}
 
 	return &crt, nil
+}
+
+func certificateFromSigner(crtBytes []byte, signer crypto.Signer) (*tls.Certificate, error) {
+	crt := &tls.Certificate{PrivateKey: signer}
+
+	for {
+		var block *pem.Block
+
+		block, crtBytes = pem.Decode(crtBytes)
+		if block == nil {
+			break
+		}
+
+		if block.Type == "CERTIFICATE" {
+			crt.Certificate = append(crt.Certificate, block.Bytes)
+		}
+	}
+
+	if len(crt.Certificate) == 0 {
+		return nil, errors.New("no client certificate found")
+	}
+
+	leaf, err := x509.ParseCertificate(crt.Certificate[0])
+	if err != nil {
+		return nil, fmt.Errorf("error parsing client certificate: %w", err)
+	}
+
+	crt.Leaf = leaf
+
+	publicKey, ok := leaf.PublicKey.(interface{ Equal(crypto.PublicKey) bool })
+	if !ok || !publicKey.Equal(signer.Public()) {
+		return nil, errors.New("client certificate does not match signer public key")
+	}
+
+	return crt, nil
 }
 
 func reduceURLsToAddresses(endpoints []string) []string {

@@ -6,6 +6,7 @@
 package global
 
 import (
+	"crypto"
 	"errors"
 )
 
@@ -20,4 +21,5 @@ type Args struct {
 	Nodes           []string
 	Endpoints       []string
 	SideroV1KeysDir string
+	ClientSigner    crypto.Signer
 }

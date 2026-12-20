@@ -7,6 +7,8 @@
 package client
 
 import (
+	"crypto"
+	"errors"
 	"net/url"
 
 	"google.golang.org/grpc/credentials"
@@ -32,12 +34,16 @@ func (c BasicAuth) RequireTransportSecurity() bool {
 	return false
 }
 
-func buildCredentials(configContext *clientconfig.Context, endpoints []string) (credentials.TransportCredentials, error) {
+func buildCredentials(configContext *clientconfig.Context, endpoints []string, signer crypto.Signer) (credentials.TransportCredentials, error) {
 	if shouldInsecureConnectionsBeAllowed(endpoints) {
+		if signer != nil {
+			return nil, errors.New("client signer requires TLS")
+		}
+
 		return insecure.NewCredentials(), nil
 	}
 
-	tlsConfig, err := buildTLSConfig(configContext)
+	tlsConfig, err := buildTLSConfig(configContext, signer)
 	if err != nil {
 		return nil, err
 	}

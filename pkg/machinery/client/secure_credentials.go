@@ -7,6 +7,8 @@
 package client
 
 import (
+	"crypto"
+
 	"google.golang.org/grpc/credentials"
 
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
@@ -17,8 +19,8 @@ func (c BasicAuth) RequireTransportSecurity() bool {
 	return true
 }
 
-func buildCredentials(configContext *clientconfig.Context, _ []string) (credentials.TransportCredentials, error) {
-	tlsConfig, err := buildTLSConfig(configContext)
+func buildCredentials(configContext *clientconfig.Context, _ []string, signer crypto.Signer) (credentials.TransportCredentials, error) {
+	tlsConfig, err := buildTLSConfig(configContext, signer)
 	if err != nil {
 		return nil, err
 	}

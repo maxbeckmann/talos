@@ -5,6 +5,7 @@
 package client
 
 import (
+	"crypto"
 	"crypto/tls"
 
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
@@ -14,6 +15,10 @@ func ReduceURLsToAddresses(endpoints []string) []string {
 	return reduceURLsToAddresses(endpoints)
 }
 
+func BuildTLSConfigWithSigner(configContext *clientconfig.Context, signer crypto.Signer) (*tls.Config, error) {
+	return buildTLSConfig(configContext, signer)
+}
+
 func BuildTLSConfig(configContext *clientconfig.Context) (*tls.Config, error) {
-	return buildTLSConfig(configContext)
+	return buildTLSConfig(configContext, nil)
 }

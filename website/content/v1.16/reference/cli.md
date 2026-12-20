@@ -933,9 +933,11 @@ talosctl config new [<path>] [flags]
 ### Options
 
 ```
-      --crt-ttl duration    certificate TTL (default 8760h0m0s)
-  -h, --help[=true|false]   help for new
-      --roles strings       roles (default [os:admin])
+      --crt-ttl duration            certificate TTL (default 8760h0m0s)
+  -h, --help[=true|false]           help for new
+      --pkcs11-token-label string   PKCS#11 token label for the external public key
+      --public-key string           the path to an external public key in PEM format
+      --roles strings               roles (default [os:admin])
 ```
 
 ### Options inherited from parent commands

@@ -36,3 +36,15 @@ no PIN or private key is stored.
 
 Standard builds without CGO or the pkcs11 tag are unchanged and report an
 error when external credentials are used.
+
+To request a new client certificate with an existing token key, use an
+already authenticated administrator context and the public key in PEM format:
+
+```sh
+talosctl -n cp1 config new admin.yaml --public-key max.pub --pkcs11-token-label 'YubiKey PIV #12345678'
+```
+
+The client signs a certificate request with the external key. The server
+issues a certificate using the existing role and certificate TTL options.
+The client stores the token label in the generated configuration locally.
+The token label, PIN and private key are not sent to the server.

@@ -120,18 +120,14 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 		client.WithSideroV1KeysDir(clientconfig.CustomSideroV1KeysDirPath(f.args.SideroV1KeysDir)),
 	}
 
-	if f.args.ClientSigner != nil {
-		opts = append(opts, client.WithClientSigner(f.args.ClientSigner))
-	} else {
-		externalSigner, err := f.resolveSigner(cfg)
-		if err != nil {
-			return nil, err
-		}
+	externalSigner, err := f.resolveSigner(cfg)
+	if err != nil {
+		return nil, err
+	}
 
-		if externalSigner != nil {
-			f.signer = externalSigner
-			opts = append(opts, client.WithClientSigner(externalSigner))
-		}
+	if externalSigner != nil {
+		f.signer = externalSigner
+		opts = append(opts, client.WithClientSigner(externalSigner))
 	}
 
 	if f.args.CmdContext != "" {

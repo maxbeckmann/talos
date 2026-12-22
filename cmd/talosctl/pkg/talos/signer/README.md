@@ -1,17 +1,34 @@
 # External client keys
 
-Build the optional PKCS#11 backend on Linux:
+Build the optional PKCS#11 backend on Linux or macOS with a native C compiler:
 
 ```sh
 CGO_ENABLED=1 go build -tags=pkcs11 -o talosctl ./cmd/talosctl
 ```
 
-By default, the backend uses the system p11-kit proxy and its registered
-PKCS#11 modules. Set `TALOS_PKCS11_MODULE` to an absolute module path if the
-proxy is not in the dynamic loader's search path. This is a local client
-setting, not a talosconfig setting.
+On Windows, with a compatible C compiler available in `PATH`, use PowerShell:
 
-List the available token labels:
+```powershell
+$env:CGO_ENABLED = "1"
+go build -tags=pkcs11 -o talosctl.exe ./cmd/talosctl
+```
+
+On Linux the backend defaults to the system p11-kit proxy and its registered
+PKCS#11 modules. Set `TALOS_PKCS11_MODULE` to an absolute module path to
+override the default. On macOS and Windows, this setting is required and
+must point to an installed PKCS#11 module for the binary's architecture.
+It is a local client setting, not a talosconfig setting. For example, on
+macOS and Windows respectively:
+
+```sh
+export TALOS_PKCS11_MODULE=/path/to/module.dylib
+```
+
+```powershell
+$env:TALOS_PKCS11_MODULE = 'C:\path\to\module.dll'
+```
+
+List the available token labels (on Linux or macOS):
 
 ```sh
 pkcs11-tool --module "${TALOS_PKCS11_MODULE:-p11-kit-proxy.so}" --list-token-slots
@@ -34,5 +51,6 @@ the controlling terminal. Any touch policy is enforced by the token itself.
 Only the token label is stored in talosconfig alongside the certificate;
 no PIN or private key is stored.
 
-Standard builds without CGO or the pkcs11 tag are unchanged and report an
-error when external credentials are used.
+Standard builds without CGO or the pkcs11 tag, and builds for unsupported
+operating systems, are unchanged and report an error when external
+credentials are used.

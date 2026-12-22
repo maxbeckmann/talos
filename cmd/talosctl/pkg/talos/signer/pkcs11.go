@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//go:build linux && cgo && pkcs11
+//go:build (linux || darwin || windows) && cgo && pkcs11
 
 package signer
 
@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 
 	"github.com/letsencrypt/pkcs11key/v4"
 	"golang.org/x/term"
@@ -31,6 +33,10 @@ func Resolve(publicKey crypto.PublicKey, tokenLabel string) (Signer, error) {
 	}
 
 	module := os.Getenv("TALOS_PKCS11_MODULE")
+	if runtime.GOOS != "linux" && !filepath.IsAbs(module) {
+		return nil, errors.New("TALOS_PKCS11_MODULE must specify an absolute PKCS#11 module path on macOS and Windows")
+	}
+
 	if module == "" {
 		module = "p11-kit-proxy.so"
 	}
@@ -51,21 +57,33 @@ func Resolve(publicKey crypto.PublicKey, tokenLabel string) (Signer, error) {
 }
 
 func readPIN(label string) ([]byte, error) {
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	inputPath, outputPath := "/dev/tty", "/dev/tty"
+	if runtime.GOOS == "windows" {
+		inputPath, outputPath = "CONIN$", "CONOUT$"
+	}
+
+	input, err := os.OpenFile(inputPath, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, fmt.Errorf("PKCS#11 PIN requires a terminal: %w", err)
 	}
 
-	defer tty.Close() //nolint:errcheck
+	defer input.Close() //nolint:errcheck
 
-	_, err = fmt.Fprintf(tty, "PIN for PKCS#11 token %q: ", label)
+	output, err := os.OpenFile(outputPath, os.O_WRONLY, 0)
+	if err != nil {
+		return nil, fmt.Errorf("PKCS#11 PIN requires a terminal: %w", err)
+	}
+
+	defer output.Close() //nolint:errcheck
+
+	_, err = fmt.Fprintf(output, "PIN for PKCS#11 token %q: ", label)
 	if err != nil {
 		return nil, err
 	}
 
-	pin, err := term.ReadPassword(int(tty.Fd()))
+	pin, err := term.ReadPassword(int(input.Fd()))
 
-	fmt.Fprintln(tty) //nolint:errcheck
+	fmt.Fprintln(output) //nolint:errcheck
 
 	return pin, err
 }

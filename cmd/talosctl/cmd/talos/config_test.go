@@ -195,11 +195,11 @@ func TestConfigAddExternalKey(t *testing.T) {
 
 	configAddCmdFlags.crt = crt
 	configAddCmdFlags.key = ""
-	configAddCmdFlags.pkcs11TokenLabel = "YubiKey PIV #12345678"
+	configAddCmdFlags.signer = "unix:///run/signer.sock"
 
 	configContext := &clientconfig.Context{}
 	require.NoError(t, checkAndSetCrtAndKey(configContext))
-	assert.Equal(t, "YubiKey PIV #12345678", configContext.PKCS11TokenLabel)
+	assert.Equal(t, "unix:///run/signer.sock", configContext.Signer)
 	assert.NotEmpty(t, configContext.Crt)
 	assert.Empty(t, configContext.Key)
 
@@ -211,6 +211,6 @@ func TestConfigAddExternalKey(t *testing.T) {
 	require.Error(t, checkAndSetCrtAndKey(&clientconfig.Context{}))
 
 	configAddCmdFlags.crt = crt
-	configAddCmdFlags.pkcs11TokenLabel = ""
+	configAddCmdFlags.signer = ""
 	require.Error(t, checkAndSetCrtAndKey(&clientconfig.Context{}))
 }

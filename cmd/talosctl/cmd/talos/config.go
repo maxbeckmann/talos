@@ -6,7 +6,7 @@ package talos
 
 import (
 	"bytes"
-	"crypto"
+	"context"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
@@ -195,10 +195,10 @@ var configContextCmd = &cobra.Command{
 
 // configAddCmdFlags represents the `config add` command flags.
 var configAddCmdFlags struct {
-	ca               string
-	crt              string
-	key              string
-	pkcs11TokenLabel string
+	ca     string
+	crt    string
+	key    string
+	signer string
 }
 
 // configAddCmd represents the `config add` command.
@@ -333,18 +333,18 @@ func sortInPlace(slc []string) []string {
 func checkAndSetCrtAndKey(configContext *clientconfig.Context) error {
 	crt := configAddCmdFlags.crt
 	key := configAddCmdFlags.key
-	tokenLabel := configAddCmdFlags.pkcs11TokenLabel
+	signerAddress := configAddCmdFlags.signer
 
-	if crt == "" && key == "" && tokenLabel == "" {
+	if crt == "" && key == "" && signerAddress == "" {
 		return nil
 	}
 
 	if crt == "" {
-		return errors.New("the 'crt' flag is required with 'key' or 'pkcs11-token-label'")
+		return errors.New("the 'crt' flag is required with 'key' or 'signer'")
 	}
 
-	if (key == "") == (tokenLabel == "") {
-		return errors.New("exactly one of 'key' or 'pkcs11-token-label' must be specified with 'crt'")
+	if (key == "") == (signerAddress == "") {
+		return errors.New("exactly one of 'key' or 'signer' must be specified with 'crt'")
 	}
 
 	crtBytes, err := os.ReadFile(crt)
@@ -354,8 +354,8 @@ func checkAndSetCrtAndKey(configContext *clientconfig.Context) error {
 
 	configContext.Crt = base64.StdEncoding.EncodeToString(crtBytes)
 
-	if tokenLabel != "" {
-		configContext.PKCS11TokenLabel = tokenLabel
+	if signerAddress != "" {
+		configContext.Signer = signerAddress
 
 		return nil
 	}
@@ -450,10 +450,9 @@ var configMergeCmd = &cobra.Command{
 
 // configNewCmdFlags represents the `config new` command flags.
 var configNewCmdFlags struct {
-	roles            []string
-	crtTTL           time.Duration
-	publicKey        string
-	pkcs11TokenLabel string
+	roles  []string
+	crtTTL time.Duration
+	signer string
 }
 
 // configNewCmd represents the `config new` command.
@@ -467,10 +466,6 @@ var configNewCmd = &cobra.Command{
 		}
 
 		path := args[0]
-
-		if (configNewCmdFlags.publicKey == "") != (configNewCmdFlags.pkcs11TokenLabel == "") {
-			return errors.New("the 'public-key' and 'pkcs11-token-label' flags must be specified together")
-		}
 
 		ctx := cmd.Context()
 
@@ -500,10 +495,8 @@ var configNewCmd = &cobra.Command{
 			CrtTtl: durationpb.New(configNewCmdFlags.crtTTL),
 		}
 
-		var publicKey crypto.PublicKey
-
-		if configNewCmdFlags.publicKey != "" {
-			request.Csr, publicKey, err = newExternalCSR(configNewCmdFlags.publicKey, configNewCmdFlags.pkcs11TokenLabel)
+		if configNewCmdFlags.signer != "" {
+			request.Csr, err = newExternalCSR(cmd.Context(), configNewCmdFlags.signer)
 			if err != nil {
 				return err
 			}
@@ -515,7 +508,7 @@ var configNewCmd = &cobra.Command{
 		}
 
 		if l := len(resp.Messages); l != 1 {
-			return fmt.Errorf("expected 1 message, got %d", l)
+			panic(fmt.Sprintf("expected 1 message, got %d", l))
 		}
 
 		config, err := clientconfig.FromBytes(resp.Messages[0].Talosconfig)
@@ -524,20 +517,13 @@ var configNewCmd = &cobra.Command{
 		}
 
 		configContext := config.Contexts[config.Context]
-		if configContext == nil {
-			return errors.New("generated client configuration has no current context")
-		}
 
-		if publicKey != nil {
-			if len(resp.Messages[0].Key) != 0 || configContext.Key != "" || len(config.Contexts) != 1 {
-				return errors.New("server returned a private key or unexpected contexts for an external key request")
+		if configNewCmdFlags.signer != "" {
+			if len(resp.Messages[0].Key) != 0 || configContext.Key != "" {
+				return errors.New("the node does not support external signers: it ignored the certificate request and generated a private key, which was discarded")
 			}
 
-			if err := verifyExternalCertificate(configContext.Crt, publicKey); err != nil {
-				return err
-			}
-
-			configContext.PKCS11TokenLabel = configNewCmdFlags.pkcs11TokenLabel
+			configContext.Signer = configNewCmdFlags.signer
 		}
 
 		// make the new config immediately useful
@@ -547,56 +533,15 @@ var configNewCmd = &cobra.Command{
 	},
 }
 
-func newExternalCSR(path, tokenLabel string) ([]byte, crypto.PublicKey, error) {
-	data, err := os.ReadFile(path)
+func newExternalCSR(ctx context.Context, address string) ([]byte, error) {
+	externalSigner, err := signer.Dial(ctx, address)
 	if err != nil {
-		return nil, nil, err
-	}
-
-	block, rest := pem.Decode(data)
-	if block == nil || block.Type != "PUBLIC KEY" || len(bytes.TrimSpace(rest)) != 0 {
-		return nil, nil, errors.New("expected a PEM-encoded public key")
-	}
-
-	publicKey, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	externalSigner, err := signer.Resolve(publicKey, tokenLabel)
-	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	defer externalSigner.Close() //nolint:errcheck
 
-	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, externalSigner)
-
-	return csr, publicKey, err
-}
-
-func verifyExternalCertificate(crt string, publicKey crypto.PublicKey) error {
-	data, err := base64.StdEncoding.DecodeString(crt)
-	if err != nil {
-		return err
-	}
-
-	block, _ := pem.Decode(data)
-	if block == nil || block.Type != "CERTIFICATE" {
-		return errors.New("server did not return a client certificate")
-	}
-
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return err
-	}
-
-	key, ok := cert.PublicKey.(interface{ Equal(crypto.PublicKey) bool })
-	if !ok || !key.Equal(publicKey) {
-		return errors.New("server certificate does not match the requested public key")
-	}
-
-	return nil
+	return x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, externalSigner)
 }
 
 // configNewCmd represents the `config info` command output template.
@@ -765,7 +710,7 @@ func init() {
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.ca, "ca", "", "the path to the CA certificate")
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.crt, "crt", "", "the path to the certificate")
 	configAddCmd.Flags().StringVar(&configAddCmdFlags.key, "key", "", "the path to the key")
-	configAddCmd.Flags().StringVar(&configAddCmdFlags.pkcs11TokenLabel, "pkcs11-token-label", "", "PKCS#11 token label for the client certificate")
+	configAddCmd.Flags().StringVar(&configAddCmdFlags.signer, "signer", "", "unix:// address of the external signer holding the client key")
 
 	configRemoveCmd.Flags().BoolVarP(
 		&configRemoveCmdFlags.noconfirm, "noconfirm", "y", false,
@@ -777,8 +722,7 @@ func init() {
 
 	configNewCmd.Flags().StringSliceVar(&configNewCmdFlags.roles, "roles", role.MakeSet(role.Admin).Strings(), "roles")
 	configNewCmd.Flags().DurationVar(&configNewCmdFlags.crtTTL, "crt-ttl", constants.TalosAPIDefaultCertificateValidityDuration, "certificate TTL")
-	configNewCmd.Flags().StringVar(&configNewCmdFlags.publicKey, "public-key", "", "the path to an external public key in PEM format")
-	configNewCmd.Flags().StringVar(&configNewCmdFlags.pkcs11TokenLabel, "pkcs11-token-label", "", "PKCS#11 token label for the external public key")
+	configNewCmd.Flags().StringVar(&configNewCmdFlags.signer, "signer", "", "unix:// address of an external signer; the node issues a certificate for its key instead of generating one")
 
 	configInfoCmd.Flags().StringVarP(&configInfoCmdFlags.output, "output", "o", "text", "output format (json|yaml|text). Default text.")
 

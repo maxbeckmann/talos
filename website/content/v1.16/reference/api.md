@@ -15400,7 +15400,7 @@ SignResponse is returned by the Sign RPC.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| signature | [bytes](#bytes) |  | Raw signature bytes, modulus-sized. |
+| signature | [bytes](#bytes) |  | Signature bytes: modulus-sized for RSA, ASN.1 DER-encoded for ECDSA. |
 
 
 
@@ -15432,7 +15432,8 @@ Scheme identifies the signature algorithm the signer should produce.
 | ---- | ------ | ----------- |
 | SCHEME_UNSPECIFIED | 0 |  |
 | SCHEME_RSA_PKCS1V15 | 1 |  |
-| SCHEME_RSA_PSS | 2 |  |
+| SCHEME_RSA_PSS | 2 | The salt must be as long as the digest, as TLS 1.3 requires. |
+| SCHEME_ECDSA | 3 |  |
 
 
  <!-- end enums -->

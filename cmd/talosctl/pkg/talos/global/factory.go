@@ -120,18 +120,14 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 		client.WithSideroV1KeysDir(clientconfig.CustomSideroV1KeysDirPath(f.args.SideroV1KeysDir)),
 	}
 
-	if f.args.ClientSigner != nil {
-		opts = append(opts, client.WithClientSigner(f.args.ClientSigner))
-	} else {
-		externalSigner, err := f.resolveSigner(cfg)
-		if err != nil {
-			return nil, err
-		}
+	externalSigner, err := f.dialSigner(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
 
-		if externalSigner != nil {
-			f.signer = externalSigner
-			opts = append(opts, client.WithClientSigner(externalSigner))
-		}
+	if externalSigner != nil {
+		f.signer = externalSigner
+		opts = append(opts, client.WithClientSigner(externalSigner))
 	}
 
 	if f.args.CmdContext != "" {
@@ -156,22 +152,22 @@ func (f *ClientFactory) buildClientFromConfig(ctx context.Context) (*client.Clie
 	return c, err
 }
 
-func (f *ClientFactory) resolveSigner(cfg *clientconfig.Config) (signer.Signer, error) {
+func (f *ClientFactory) dialSigner(ctx context.Context, cfg *clientconfig.Config) (signer.Signer, error) {
 	contextName := cfg.Context
 	if f.args.CmdContext != "" {
 		contextName = f.args.CmdContext
 	}
 
 	configContext := cfg.Contexts[contextName]
-	if configContext == nil || configContext.PKCS11TokenLabel == "" {
+	if configContext == nil || configContext.Signer == "" {
 		return nil, nil
 	}
 
 	if configContext.Crt == "" || configContext.Key != "" {
-		return nil, errors.New("PKCS#11 token label requires a client certificate without a private key")
+		return nil, errors.New("external signer requires a client certificate without a private key")
 	}
 
-	return signer.FromCertificate(configContext.Crt, configContext.PKCS11TokenLabel)
+	return signer.Dial(ctx, configContext.Signer)
 }
 
 // BuildClient builds a Talos client and for a specific node.

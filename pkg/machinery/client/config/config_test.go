@@ -145,19 +145,19 @@ func TestConfigMerge(t *testing.T) {
 	}
 }
 
-func TestPKCS11TokenLabelRoundTrip(t *testing.T) {
+func TestSignerRoundTrip(t *testing.T) {
 	cfg, err := clientconfig.FromString(`
 context: test
 contexts:
   test:
     endpoints: []
-    pkcs11-token-label: "YubiKey PIV #12345678"
+    signer: "unix:///run/signer.sock"
 `)
 	if !assert.NoError(t, err) {
 		return
 	}
 
-	assert.Equal(t, "YubiKey PIV #12345678", cfg.Contexts["test"].PKCS11TokenLabel)
+	assert.Equal(t, "unix:///run/signer.sock", cfg.Contexts["test"].Signer)
 	assert.Empty(t, cfg.Contexts["test"].Key)
 
 	b, err := cfg.Bytes()
@@ -170,6 +170,6 @@ contexts:
 		return
 	}
 
-	assert.Equal(t, "YubiKey PIV #12345678", cfg.Contexts["test"].PKCS11TokenLabel)
+	assert.Equal(t, "unix:///run/signer.sock", cfg.Contexts["test"].Signer)
 	assert.Empty(t, cfg.Contexts["test"].Key)
 }

@@ -754,7 +754,7 @@ talosctl config add <context> [flags]
       --crt string                  the path to the certificate
   -h, --help[=true|false]           help for add
       --key string                  the path to the key
-      --pkcs11-token-label string   PKCS#11 token label for the client certificate
+      --signer string            unix:// address of the external signer holding the client key
 ```
 
 ### Options inherited from parent commands
@@ -935,8 +935,7 @@ talosctl config new [<path>] [flags]
 ```
       --crt-ttl duration            certificate TTL (default 8760h0m0s)
   -h, --help[=true|false]           help for new
-      --pkcs11-token-label string   PKCS#11 token label for the external public key
-      --public-key string           the path to an external public key in PEM format
+      --signer string            unix:// address of an external signer; the node issues a certificate for its key instead of generating one
       --roles strings               roles (default [os:admin])
 ```
 

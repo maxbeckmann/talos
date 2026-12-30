@@ -7,13 +7,12 @@
 package signer
 
 import (
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
-
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 const (
@@ -82,7 +81,9 @@ type Scheme int32
 const (
 	Scheme_SCHEME_UNSPECIFIED  Scheme = 0
 	Scheme_SCHEME_RSA_PKCS1V15 Scheme = 1
-	Scheme_SCHEME_RSA_PSS      Scheme = 2
+	// The salt must be as long as the digest, as TLS 1.3 requires.
+	Scheme_SCHEME_RSA_PSS Scheme = 2
+	Scheme_SCHEME_ECDSA   Scheme = 3
 )
 
 // Enum value maps for Scheme.
@@ -91,11 +92,13 @@ var (
 		0: "SCHEME_UNSPECIFIED",
 		1: "SCHEME_RSA_PKCS1V15",
 		2: "SCHEME_RSA_PSS",
+		3: "SCHEME_ECDSA",
 	}
 	Scheme_value = map[string]int32{
 		"SCHEME_UNSPECIFIED":  0,
 		"SCHEME_RSA_PKCS1V15": 1,
 		"SCHEME_RSA_PSS":      2,
+		"SCHEME_ECDSA":        3,
 	}
 )
 
@@ -285,7 +288,7 @@ func (x *SignRequest) GetScheme() Scheme {
 // SignResponse is returned by the Sign RPC.
 type SignResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Raw signature bytes, modulus-sized.
+	// Signature bytes: modulus-sized for RSA, ASN.1 DER-encoded for ECDSA.
 	Signature     []byte `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -347,11 +350,12 @@ const file_signer_signer_proto_rawDesc = "" +
 	"\x10HASH_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vHASH_SHA256\x10\x01\x12\x0f\n" +
 	"\vHASH_SHA384\x10\x02\x12\x0f\n" +
-	"\vHASH_SHA512\x10\x03*M\n" +
+	"\vHASH_SHA512\x10\x03*_\n" +
 	"\x06Scheme\x12\x16\n" +
 	"\x12SCHEME_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SCHEME_RSA_PKCS1V15\x10\x01\x12\x12\n" +
-	"\x0eSCHEME_RSA_PSS\x10\x022\xd8\x01\n" +
+	"\x0eSCHEME_RSA_PSS\x10\x02\x12\x10\n" +
+	"\fSCHEME_ECDSA\x10\x032\xd8\x01\n" +
 	"\rSignerService\x12H\n" +
 	"\x0eGetCertificate\x12\x16.google.protobuf.Empty\x1a\x1e.signerapi.CertificateResponse\x12D\n" +
 	"\fGetPublicKey\x12\x16.google.protobuf.Empty\x1a\x1c.signerapi.PublicKeyResponse\x127\n" +

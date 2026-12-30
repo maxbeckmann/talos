@@ -7,7 +7,11 @@ option java_package = "dev.talos.api.signer";
 
 import "google/protobuf/empty.proto";
 
-// SignerService is implemented by an out-of-process SecureBoot/PCR signer.
+// SignerService is implemented by an out-of-process signer.
+//
+// talosctl uses GetPublicKey and Sign to authenticate to the Talos API with
+// an RSA or ECDSA key it has no access to. SecureBoot and PCR signing
+// support RSA keys only.
 //
 // The Talos imager opens a gRPC client connection to the signer's Unix
 // socket and calls these RPCs to fetch the signing certificate / public
@@ -24,7 +28,7 @@ import "google/protobuf/empty.proto";
 //     embedded in the UKI's .pcrpkey section). GetCertificate is unused.
 //   - Sign always operates on a precomputed digest. The hash and scheme
 //     are declared in the request so the helper can route to the correct
-//     HSM primitive (RSA-PKCS1v15 / RSA-PSS).
+//     HSM primitive (RSA-PKCS1v15 / RSA-PSS / ECDSA).
 service SignerService {
   // GetCertificate returns the X.509 certificate associated with the
   // signing key, PEM-encoded.
@@ -62,7 +66,9 @@ enum Hash {
 enum Scheme {
   SCHEME_UNSPECIFIED = 0;
   SCHEME_RSA_PKCS1V15 = 1;
+  // The salt must be as long as the digest, as TLS 1.3 requires.
   SCHEME_RSA_PSS = 2;
+  SCHEME_ECDSA = 3;
 }
 
 // SignRequest is sent for the Sign RPC.
@@ -79,6 +85,6 @@ message SignRequest {
 
 // SignResponse is returned by the Sign RPC.
 message SignResponse {
-  // Raw signature bytes, modulus-sized.
+  // Signature bytes: modulus-sized for RSA, ASN.1 DER-encoded for ECDSA.
   bytes signature = 1;
 }
